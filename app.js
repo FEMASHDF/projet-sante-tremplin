@@ -250,9 +250,9 @@
       const next = SEANCES.slice(1).find((s) => d.m.dates[s.id] && d.m.dates[s.id] >= new Date().toISOString().slice(0, 10));
       const conf = confScore().pct;
       st = keep;
-      return `<tr><td><a href="#dossier" data-open="${d.id}"><b>${esc(d.m.msp || "MSP sans nom")}</b></a><br><small class="muted">${esc(d.m.commune || "")}</small>${spUrl(d) ? ` · <a href="${esc(spUrl(d))}" target="_blank" rel="noopener" title="Dossier SharePoint">📁</a>` : ""}</td><td>${pr ? `<span class="pill ${pr}">${pr}</span>` : "—"}</td><td>${esc(d.m.statut || "")}</td>${cells}<td>${conf}%</td><td>${next ? new Date(d.m.dates[next.id] + "T12:00").toLocaleDateString("fr-FR") + " (S" + next.num + ")" : "—"}</td></tr>`;
+      return `<tr><td><a href="#dossier" data-open="${d.id}"><b>${esc(d.m.msp || "MSP sans nom")}</b></a><br><small class="muted">${esc(d.m.commune || "")}</small>${spUrl(d) ? ` · <a href="${esc(spUrl(d))}" target="_blank" rel="noopener" title="Dossier SharePoint">📁</a>` : ""}</td><td>${pr ? `<span class="pill ${pr}">${pr}</span>` : "—"}</td><td>${esc(d.m.statut || "")}</td>${cells}<td>${conf}%</td><td>${next ? new Date(d.m.dates[next.id] + "T12:00").toLocaleDateString("fr-FR") + " (S" + next.num + ")" : "—"}</td><td><small>${esc(d.updated ? new Date(d.updated).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—")}</small></td></tr>`;
     }).join("");
-    return `<div class="tblwrap"><table class="t dash"><thead><tr><th>MSP</th><th>Parcours</th><th>Statut</th>${SEANCES.map((s) => `<th>${s.id === "s0" ? "Prépa" : "S" + s.num}</th>`).join("")}<th>ARS</th><th>Prochain RDV</th></tr></thead><tbody>${rows}</tbody></table></div>
+    return `<div class="tblwrap"><table class="t dash"><thead><tr><th>MSP</th><th>Parcours</th><th>Statut</th>${SEANCES.map((s) => `<th>${s.id === "s0" ? "Prépa" : "S" + s.num}</th>`).join("")}<th>ARS</th><th>Prochain RDV</th><th>Mis à jour</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="muted" style="font-size:13px">Les dossiers sont stockés dans ce navigateur. Pour les partager entre salariées : <a href="#outils">exporter / importer</a>.</p>`;
   }
 
@@ -648,7 +648,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
         <p class="muted" style="font-size:12.5px;margin-top:0">Exporte le fichier .json de cette MSP et ouvre son dossier SharePoint : déposez-le dans « 00 - Données outil » en remplaçant l'ancien.</p>
         <p class="muted" style="font-size:12.5px">Dernière modification : ${esc(fmtStamp(st.updated))}${st.exported ? " · dernier export : " + esc(fmtStamp(st.exported)) : ""}</p>
         <div class="row"><button class="btn" data-export-json="one">⬇ Cette MSP (.json)</button><button class="btn ghost" data-export-json="all">⬇ Toutes les MSP</button></div>
-        <h4 style="margin-top:14px">Importer</h4><input type="file" id="importFile" accept=".json,application/json"><p class="muted" style="font-size:13px">Un dossier importé s'ajoute à la liste ou remplace celui qui porte le même identifiant. Si la version de ce navigateur est plus récente, une confirmation est demandée.</p>
+        <h4 style="margin-top:14px">Importer</h4><button class="btn" data-sync-open style="margin-bottom:8px">🔄 Mettre à jour depuis SharePoint (guidé)</button><input type="file" id="importFile" accept=".json,application/json" multiple><p class="muted" style="font-size:13px">Un dossier importé s'ajoute à la liste ou remplace celui qui porte le même identifiant. Si la version de ce navigateur est plus récente, une confirmation est demandée.</p>
       </div>
       <div class="card"><h4>Les ${KIT.reduce((n, [, l]) => n + l.length, 0)} outils du kit FEMAS</h4>${KIT.map(([g, l]) => `<p style="margin:.4em 0"><b>${esc(g)}</b><br><span class="muted" style="font-size:13.5px">${l.map(esc).join(" · ")}</span></p>`).join("")}</div>
       <div class="card"><h4>Gérer le dossier</h4>
@@ -1008,7 +1008,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     else if (d.proSign != null) { st.pros[+d.proSign].signe = t.checked; }
     else if (d.actDone) { const [sid, i] = d.actDone.split("."); relev(sid).actions[+i].fait = t.checked; }
     else if (d.conf) { st.conf[d.conf] = t.checked; save(); return rerender(true); }
-    else if (t.id === "importFile") { return importFile(t.files[0]); }
+    else if (t.id === "importFile") { const fs = [...t.files]; t.value = ""; if (fs.length === 1) return importFile(fs[0]); return importMany(fs).then(showSyncGuide); }
     else if (d.eqImport) { if (t.files[0]) importEquipe(t.files[0], d.eqImport); t.value = ""; return; }
     else if (d.emargUpload) { emargUpload(d.emargUpload, t.files).then(() => { t.value = ""; }); return; }
     else if (d.m || d.date || d.r || d.act) { save(); if (d.m === "statut") rerender(true); return; }
@@ -1016,13 +1016,14 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     save(); updateProgress(); renderNav();
   });
   app.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-tab],[data-tool],[data-add-fiche],[data-del-fiche],[data-add-pro],[data-del-pro],[data-add-act],[data-del-act],[data-timer],[data-timer-reset],[data-copy-prompt],[data-import-claude],[data-export-note],[data-copy-note],[data-export-releve],[data-export-projet],[data-export-conf],[data-export-json],[data-del-dossier],[data-dup],[data-open],[data-send],[data-emarg-del],[data-emarg-resend],[data-copy-eq],[data-qr-emarg],[data-save-sp]");
+    const b = e.target.closest("[data-tab],[data-tool],[data-add-fiche],[data-del-fiche],[data-add-pro],[data-del-pro],[data-add-act],[data-del-act],[data-timer],[data-timer-reset],[data-copy-prompt],[data-import-claude],[data-export-note],[data-copy-note],[data-export-releve],[data-export-projet],[data-export-conf],[data-export-json],[data-del-dossier],[data-dup],[data-open],[data-send],[data-emarg-del],[data-emarg-resend],[data-copy-eq],[data-qr-emarg],[data-save-sp],[data-sync-open]");
     if (!b) return;
     const d = b.dataset;
     if (d.tab) { location.hash = d.tab; return; }
     if (d.open) { switchTo(d.open); return; }
     if (d.send != null) { sendFemas(); return; }
     if (d.saveSp != null) return saveSp();
+    if (d.syncOpen != null) return showSyncGuide();
   });
   function saveSp() {
     const u = spUrl();
@@ -1113,15 +1114,78 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
         if (!ds) throw new Error();
         const conflicts = Object.values(ds).filter((d) => d.id && store.dossiers[d.id] && (store.dossiers[d.id].updated || "") > (d.updated || ""));
         if (conflicts.length && !confirm("Attention : la version de ce navigateur est plus récente que le fichier importé pour :\n\n" + conflicts.map((d) => "• " + (d.m.msp || "MSP sans nom") + " — ici : " + fmtStamp(store.dossiers[d.id].updated) + " / fichier : " + fmtStamp(d.updated)).join("\n") + "\n\nImporter quand même et remplacer la version de ce navigateur ?")) return toast("Import annulé");
-        let last; Object.values(ds).forEach((d) => { if (!d.id) d.id = "msp_" + Math.random().toString(36).slice(2); ["f", "c", "o", "r", "conf"].forEach((k) => d[k] = d[k] || {}); d.fiches = d.fiches || []; d.pros = d.pros || []; d.m.q = d.m.q || {}; d.m.dates = d.m.dates || {}; store.dossiers[d.id] = d; last = d.id; });
+        let last; Object.values(ds).forEach((d) => { if (!d.id) d.id = "msp_" + Math.random().toString(36).slice(2); ["f", "c", "o", "r", "conf"].forEach((k) => d[k] = d[k] || {}); d.fiches = d.fiches || []; d.pros = d.pros || []; d.m.q = d.m.q || {}; d.m.dates = d.m.dates || {}; if (d.updated) d.exported = d.updated; store.dossiers[d.id] = d; last = d.id; });
         switchTo(last); toast(Object.keys(ds).length + " dossier(s) importé(s)");
       } catch (e) { toast("Fichier non reconnu"); }
     };
     rd.readAsText(file);
   }
+  /* ---------------- MISE À JOUR DEPUIS SHAREPOINT ---------------- */
+  function normDossier(d) { if (!d.id) d.id = "msp_" + Math.random().toString(36).slice(2); ["f", "c", "o", "r", "conf"].forEach((k) => d[k] = d[k] || {}); d.fiches = d.fiches || []; d.pros = d.pros || []; d.m = d.m || {}; d.m.q = d.m.q || {}; d.m.dates = d.m.dates || {}; return d; }
+  function readJSON(file) { return new Promise((ok) => { const rd = new FileReader(); rd.onload = () => { try { ok(JSON.parse(rd.result)); } catch (e) { ok(null); } }; rd.onerror = () => ok(null); rd.readAsText(file); }); }
+  const syncPending = {};
+  async function importMany(files) {
+    const res = [];
+    for (const f of files) {
+      const data = await readJSON(f);
+      const ds = data && data.type !== "tremplin-equipe" && (data.dossiers || (data.m ? { [data.id || "x"]: data } : null));
+      if (!ds) { res.push({ nom: f.name, st: "err" }); continue; }
+      Object.values(ds).forEach((d) => {
+        normDossier(d);
+        const cur = store.dossiers[d.id], nom = d.m.msp || "MSP sans nom";
+        if (cur && (cur.updated || "") > (d.updated || "")) { syncPending[d.id] = d; res.push({ id: d.id, nom, st: "newer", here: cur.updated, file: d.updated }); return; }
+        if (cur && (cur.updated || "") === (d.updated || "")) { res.push({ id: d.id, nom, st: "same", file: d.updated }); return; }
+        if (d.updated) d.exported = d.updated;
+        store.dossiers[d.id] = d; res.push({ id: d.id, nom, st: cur ? "upd" : "new", file: d.updated });
+      });
+    }
+    if (!store.dossiers[store.current]) store.current = Object.keys(store.dossiers)[0];
+    st = store.dossiers[store.current]; save(true, true); rerender(true);
+    return res;
+  }
+  function syncRows(res) {
+    const lab = { upd: ["✓", "mise à jour", "ok"], new: ["✓", "ajoutée", "ok"], same: ["=", "déjà à jour", "same"], newer: ["⚠", "non remplacée : la version de cet ordinateur est plus récente", "warn"], err: ["✕", "fichier non reconnu", "err"] };
+    return res.map((r) => { const [i, l, c] = lab[r.st]; return `<li class="${c}"><b>${i} ${esc(r.nom)}</b> : ${l}${r.st === "newer" ? ` <span class="muted">(ici : ${esc(fmtStamp(r.here))} · fichier : ${esc(fmtStamp(r.file))})</span> <button class="btn sm ghost" data-sync-force="${esc(r.id)}">Remplacer quand même</button>` : r.st !== "err" ? ` <span class="muted">(version du ${esc(fmtStamp(r.file))})</span>` : ""}</li>`; }).join("");
+  }
+  function showSyncGuide(res) {
+    const old = $("#spOverlay"); if (old) old.remove();
+    const list = Object.values(store.dossiers).filter((d) => d.m && d.m.msp).sort((a, b) => (a.m.msp || "").localeCompare(b.m.msp || ""));
+    const rows = list.map((d) => `<li><span><b>${esc(d.m.msp)}</b><small>Sur cet ordinateur : ${esc(fmtStamp(d.updated))}</small></span>${spUrl(d) ? `<a class="btn sm rose" href="${esc(spUrl(d))}" target="_blank" rel="noopener">📁 Ouvrir son dossier</a>` : `<small class="muted">pas de lien SharePoint</small>`}</li>`).join("");
+    const ov = document.createElement("div");
+    ov.id = "spOverlay";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(15,20,40,.7);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+    ov.innerHTML = `<div class="spg">
+      <div class="spg-k">Mettre à jour depuis SharePoint</div>
+      <h2>Récupérer le travail de vos collègues</h2>
+      <ol>
+        <li><b>Ouvrez le dossier SharePoint de la MSP</b>, puis le sous-dossier <b>« 00 - Données outil »</b>.${rows ? `<ul class="sync-list">${rows}</ul>` : ""}<span class="muted">Une MSP n'est pas dans la liste ? Passez par le site SharePoint TREMPLIN.</span></li>
+        <li><b>Téléchargez le fichier .json</b><br>Cliquez sur les <b>⋯</b> à côté de « projet-sante-….json », puis sur <b>Télécharger</b>. Faites-le pour chaque MSP à mettre à jour.</li>
+        <li><b>Choisissez le ou les fichiers téléchargés</b><br>Ils sont dans vos Téléchargements. Vous pouvez en sélectionner plusieurs d'un coup.<br><label class="btn vert" style="margin-top:8px;cursor:pointer">📂 Choisir les fichiers .json<input type="file" accept=".json,application/json" multiple data-sync-file hidden></label></li>
+      </ol>
+      <div class="sync-res" ${res ? "" : "hidden"}><h3>Résultat</h3><ul>${res ? syncRows(res) : ""}</ul></div>
+      <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-sync-dash>📊 Voir le tableau de bord</button><button class="btn" data-sync-close>Fermer</button></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const resBox = ov.querySelector(".sync-res");
+    ov.addEventListener("change", async (e) => {
+      if (!e.target.matches("[data-sync-file]")) return;
+      const fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return;
+      const r = await importMany(fs);
+      resBox.hidden = false; resBox.querySelector("ul").innerHTML = syncRows(r);
+      const n = r.filter((x) => x.st === "upd" || x.st === "new").length;
+      toast(n ? n + " MSP mise(s) à jour" : "Aucune MSP modifiée");
+    });
+    ov.addEventListener("click", (e) => {
+      const f = e.target.closest("[data-sync-force]");
+      if (f) { const d = syncPending[f.dataset.syncForce]; if (d) { if (d.updated) d.exported = d.updated; store.dossiers[d.id] = d; delete syncPending[d.id]; if (store.current === d.id) st = d; save(true, true); rerender(true); const li = f.closest("li"); li.className = "ok"; li.innerHTML = `<b>✓ ${esc(d.m.msp || "MSP")}</b> : remplacée par la version de SharePoint`; } return; }
+      if (e.target.closest("[data-sync-dash]")) { ov.remove(); location.hash = "dossier"; setTimeout(() => { const t = document.querySelector(".dash"); if (t) t.scrollIntoView({ block: "center" }); }, 80); return; }
+      if (e.target === ov || e.target.closest("[data-sync-close]")) ov.remove();
+    });
+  }
   function switchTo(id) { store.current = id; st = store.dossiers[id]; save(true, true); rerender(); }
 
   $("#dossierSel").addEventListener("change", (e) => switchTo(e.target.value));
+  $("#syncSp").addEventListener("click", () => showSyncGuide());
   $("#newDossier").addEventListener("click", () => {
     const nom = prompt("Nom de la nouvelle MSP accompagnée :"); if (nom == null) return;
     const d = blankDossier(nom.trim()); store.dossiers[d.id] = d; switchTo(d.id); location.hash = "dossier";
