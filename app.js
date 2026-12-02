@@ -449,6 +449,18 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
       const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
       data = JSON.parse(raw.slice(a, b + 1));
     } catch (e) { $("#importRes").innerHTML = `<span style="color:var(--err)">JSON illisible : vérifiez que vous avez copié toute la réponse de Claude.</span>`; return; }
+    // À quel atelier appartient cette réponse ? (les rubriques sont préfixées s0_, s1_…)
+    const votes = {};
+    Object.keys(data).forEach((k) => { const m = /^(s\d)_/.exec(k); if (m && SEQ[m[1]]) votes[m[1]] = (votes[m[1]] || 0) + 1; });
+    if (Array.isArray(data.fiches) && data.fiches.length) votes.s3 = (votes.s3 || 0) + 2;
+    if (Array.isArray(data.pros) && data.pros.length) votes.s4 = (votes.s4 || 0) + 2;
+    const best = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
+    const nomAt = (x) => x === "s0" ? "Préparation (diagnostic)" : "Atelier " + SEQ[x].num + " — " + SEQ[x].titre;
+    if (best && best !== sid && (votes[sid] || 0) < votes[best]) {
+      $("#importRes").innerHTML = `<div class="pendwarn" style="margin:0"><b>Cette réponse concerne l'${esc(nomAt(best))}</b>, pas l'atelier ouvert. Rien n'a été importé ici.<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn vert" data-import-move="${best}" data-import-from="${sid}">⬇ L'importer dans l'${esc(nomAt(best))}</button></div></div>`;
+      return;
+    }
+    if (!best && !data.releve) { $("#importRes").innerHTML = `<span style="color:var(--err)">Aucune rubrique reconnue : vérifiez qu'il s'agit bien de la réponse au prompt de cet atelier.</span>`; return; }
     let n = 0;
     s.fields.forEach((f) => { const v = data[f.k]; if (filled(v) && (over || !filled(st.f[f.k]))) { st.f[f.k] = Array.isArray(v) ? v.join("\n") : String(v); n++; } });
     if (s.fiches && Array.isArray(data.fiches)) {
@@ -1062,7 +1074,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     saveSp();
   });
   app.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-tab],[data-tool],[data-add-fiche],[data-del-fiche],[data-add-pro],[data-del-pro],[data-add-act],[data-del-act],[data-timer],[data-timer-reset],[data-copy-prompt],[data-import-claude],[data-export-note],[data-copy-note],[data-export-releve],[data-export-projet],[data-export-conf],[data-export-json],[data-del-dossier],[data-dup],[data-open],[data-send],[data-emarg-del],[data-emarg-resend],[data-copy-eq],[data-qr-emarg],[data-save-sp]");
+    const b = e.target.closest("[data-tab],[data-tool],[data-add-fiche],[data-del-fiche],[data-add-pro],[data-del-pro],[data-add-act],[data-del-act],[data-timer],[data-timer-reset],[data-copy-prompt],[data-import-claude],[data-export-note],[data-copy-note],[data-export-releve],[data-export-projet],[data-export-conf],[data-export-json],[data-del-dossier],[data-dup],[data-open],[data-send],[data-emarg-del],[data-emarg-resend],[data-copy-eq],[data-qr-emarg],[data-save-sp],[data-import-move]");
     if (!b) return;
     const d = b.dataset;
     if (d.qrEmarg) { showQrEmarg(d.qrEmarg); return; }
@@ -1086,6 +1098,13 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     if (d.timerReset) { clearInterval(timer.iv); timer.sid = d.timerReset; timer.acc = 0; timer.running = false; return rerender(true); }
     if (d.copyPrompt) { const txt = buildPrompt(SEQ[d.copyPrompt]); navigator.clipboard.writeText(txt).then(() => toast("Prompt copié — collez-le dans Claude"), () => toast("Copie impossible")); return; }
     if (d.importClaude) { importClaude(d.importClaude); return; }
+    if (d.importMove) {
+      const to = d.importMove, from = d.importFrom, raw = $("#claudeResp").value, over = $("#claudeOverwrite").checked;
+      st.f["_claudeResp_" + to] = raw; delete st.f["_claudeResp_" + from]; save(true);
+      location.hash = to + "/claude";
+      setTimeout(() => { const t = $("#claudeResp"); if (!t) return; t.value = raw; const o = $("#claudeOverwrite"); if (o) o.checked = over; importClaude(to); const r = $("#importRes"); if (r) r.scrollIntoView({ block: "center" }); }, 150);
+      return;
+    }
     if (d.exportNote) { downloadDoc("Note inter-session atelier " + SEQ[d.exportNote].num + " - " + (st.m.msp || "MSP"), noteHTML(SEQ[d.exportNote])); return; }
     if (d.copyNote) { const box = $("#notebox"); copyRich(box.innerHTML, box.innerText); return; }
     if (d.exportReleve) { downloadDoc("Releve de decisions S" + SEQ[d.exportReleve].num + " - " + (st.m.msp || "MSP"), releveHTML(d.exportReleve)); return; }
