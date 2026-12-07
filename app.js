@@ -289,9 +289,106 @@
     <div class="tools">${tools.map(([id, t]) => `<div class="tool ${chosen.includes(id) ? "sel" : ""}" data-tool="${s.id}:${id}">${p && t.reco.includes(p) ? `<span class="reco">★ ${esc(PROFILS[p].court)}</span>` : ""}<h5>${esc(t.nom)}</h5><div class="meta">⏱ ${esc(t.duree)} · profils ${t.reco.split("").join(" / ")}</div><p>${esc(t.desc)}</p>${chosen.includes(id) ? `<span class="tick">✓ retenu</span>` : ""}</div>`).join("")}</div>` : ""}${typeof DOCS !== "undefined" && DOCS.some((d) => d.s.includes(s.id)) ? `<div class="card" style="margin-top:20px"><h4>📎 Documents à télécharger pour cet atelier</h4><p class="muted" style="font-size:13px;margin-top:0">Les mêmes documents sont proposés à l'équipe dans sa fiche de préparation en ligne.</p>${docsHTML(DOCS.filter((d) => d.s.includes(s.id)))}</div>` : ""}`;
   }
 
+  /* ---------------- IMPORT DU DIAGNOSTIC TERRITORIAL (PDF FEMAS) ---------------- */
+  const DIAG_HEADS = ["CLASSIFICATION DE LA COMMUNE", "LOCALISATION DE LA COMMUNE", "POPULATION DU TERRITOIRE", "EN UN COUP D'ŒIL", "À RETENIR", "EMPLOI ET CHÔMAGE", "VULNÉRABILITÉ SOCIALE", "CATÉGORIES SOCIOPROFESSIONNELLES", "ÉLÉMENTS DE CONTEXTE TERRITORIAL", "TAUX DE CHÔMAGE", "DÉMOGRAPHIE DES PROFESSIONNELS", "STRUCTURES SUR LA COMMUNE", "STRUCTURES PRÉSENTES", "ZONAGES CONVENTIONNELS", "TEMPS D'ACCÈS", "OFFRE DE PROXIMITÉ", "MAISONS DE SANTÉ (MSP)", "ÉTABLISSEMENT HOSPITALIER", "ÉTABLISSEMENTS HOSPITALIERS", "LECTURE DE LA CARTE", "PATIENTS SANS MÉDECIN TRAITANT", "RECOURS À L'HÔPITAL", "TOP 5 PATHOLOGIES", "PRÉVENTION (POPULATION", "SANTÉ MENTALE (ÉCHELLE", "ACCOMPAGNEMENT FINANCIER"];
+  function parseDiag(raw) {
+    const T = raw.replace(/\u0002/g, "-").replace(/[ \t\r\n]+/g, " ").replace(/F E M A S H a u t s - d e - F r a n c e|FFEE MM AA SS.*?FF rr aa nn cc ee/g, " ");
+    const pos = [];
+    DIAG_HEADS.forEach((h) => { let i = -1; while ((i = T.indexOf(h, i + 1)) >= 0) pos.push([i, h]); });
+    pos.sort((a, b) => a[0] - b[0]);
+    const sec = {};
+    pos.forEach(([i, h], n) => { const end = n + 1 < pos.length ? pos[n + 1][0] : T.length; let t = T.slice(i + h.length, end).replace(/FEMAS HDF www\.femas-hdf\.fr.*$/, ""); sec[h] = ((sec[h] || "") + " " + t).trim(); });
+    const g = (h) => sec[h] || "";
+    const clean = (s) => s.replace(/\s*Source\s*:.*$/, "").replace(/\s+([,.;:])/g, "$1").trim();
+    const resumes = (h) => [...g(h).matchAll(/En résumé\s*:\s*(.+?)(?=\s*(?:Source\s*:|En résumé|Diagnostic territorial complet|$))/g)].map((m) => clean(m[1])).map((x) => x.charAt(0).toUpperCase() + x.slice(1));
+    const sentences = (s) => (s.match(/[^.!?]+[.!?]+/g) || []).map((x) => x.trim());
+    const out = {};
+    const m = /Diagnostic territorial complet\s+(.+?)\s*\((\d{2,3})\)/.exec(T);
+    const cap = (w) => w.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (x, a, c) => a + c.toUpperCase()).replace(/-(Les|Le|La|De|Du|Des|Sur|En|Sous|Lès)-/g, (x) => x.toLowerCase());
+    const commune = m ? cap(m[1].replace(/^.*Diagnostic territorial complet\s*/, "").trim().replace(/\s+/g, " ")) : "";
+    // 2.1 Territoire
+    const cls = g("CLASSIFICATION DE LA COMMUNE");
+    const ident = ((/(\S[^.]*?\(\d{5}\) est identifiée.*?\.)(?=\s+(?:Au titre|[A-ZÉ])|$)/.exec(cls) || [])[1] || "").replace(/\s+\./g, ".");
+    const zon = (/(Au titre du zonage.*?\.)(?= [A-ZÉ]|$)/.exec(cls) || [])[1] || "";
+    const qpv = (/\(QPV\)\s+(Aucun|\d+\s*QPV|\d+)\b/.exec(g("LOCALISATION DE LA COMMUNE")) || [])[1] || "";
+    const ctx = g("ÉLÉMENTS DE CONTEXTE TERRITORIAL");
+    const loc = g("LOCALISATION DE LA COMMUNE").replace(/\s*Source\s*:.*$/, "");
+    const near = sentences(loc).filter((s) => /proximité|frontali|Communes proches|Hôpital le plus proche|limite/.test(s)).map((s) => s.replace(/^.*?(?=\b(?:Commune (?:rurale|urbaine|frontalière|périurbaine)|Communes proches|Ville|Hôpital le plus proche)\b)/, "")).join(" ");
+    const cleanEnd = (x) => x.replace(/[^\p{L}\p{N}.»)]+$/u, "").trim();
+    out.s0_perimetre = [ident.replace(/\s+/g, " "), ident.includes("Au titre du zonage") ? "" : zon, qpv && !/QPV/.test(ctx) ? "Quartiers prioritaires (QPV) : " + qpv + "." : "", near, ctx ? cleanEnd(clean(ctx)) : ""].filter(Boolean).join("\n");
+    // 2.1 Démographie
+    const pop = g("POPULATION DU TERRITOIRE");
+    const hab = (/^([\d  ]+)\s*habitants/.exec(pop) || [])[1];
+    out.s0_demo = [hab ? hab.trim() + " habitants (INSEE)." : "", ...resumes("POPULATION DU TERRITOIRE"), ...(g("À RETENIR") ? [clean(g("À RETENIR"))] : [])].filter(Boolean).join("\n");
+    // 2.2 Santé & socio-économie
+    const top = g("TOP 5 PATHOLOGIES").replace(/^\(ALD\)\s*/, "").replace(/^DANS LA POPULATION\s*/, "").replace(/En résumé.*$/, "");
+    const top5 = [...top.matchAll(/(.+?)\s+(\d+,\d+)\s*%\s*\(([\d  ]+)\s*pat\.\)\s*/g)].slice(0, 5).map((x) => [x[1].trim(), x[2] + " %", x[3].replace(/\s/g, " ").trim()]);
+    const emploi = (/(Le taux de chômage.+?)(?=Source|$)/.exec(g("EMPLOI ET CHÔMAGE")) || [])[1];
+    out.s0_sante = [
+      emploi ? "Emploi : " + clean(emploi) : "",
+      ...resumes("VULNÉRABILITÉ SOCIALE").map((x) => "ALD : " + x),
+      top5.length ? "Top 5 des ALD : " + top5.map((x) => `${x[0]} ${x[1]} (${x[2]} pat.)`).join(" ; ") + "." : "",
+      ...resumes("TOP 5 PATHOLOGIES"),
+      ...resumes("PATIENTS SANS MÉDECIN TRAITANT").map((x) => "Médecin traitant : " + x),
+      ...resumes("RECOURS À L'HÔPITAL").map((x) => "Recours à l'hôpital : " + x),
+      ...resumes("PRÉVENTION (POPULATION").map((x) => "Prévention : " + x),
+      ...resumes("SANTÉ MENTALE (ÉCHELLE").map((x) => "Santé mentale (Nord) : " + x)
+    ].filter(Boolean).join("\n");
+    // 2.4 Offre de soins
+    const struct = g("STRUCTURES SUR LA COMMUNE").replace(/\s*Source\s*:.*$/, "");
+    const structs = [...struct.matchAll(/([A-ZÉ][^\d]+?)\s+(\d+)(?=\s|$)/g)].map((x) => x[1].trim() + " : " + x[2]);
+    out.s0_offre = [
+      ...resumes("DÉMOGRAPHIE DES PROFESSIONNELS"),
+      structs.length ? "Structures sur la commune : " + structs.join(", ") + "." : "",
+      clean(g("LECTURE DE LA CARTE"))
+    ].filter(Boolean).join("\n");
+    const cles = { commune, hab: hab ? hab.trim() : "", top5, retenir: clean(g("À RETENIR")) };
+    Object.keys(out).forEach((k) => { if (!out[k]) delete out[k]; });
+    return { fields: out, cles };
+  }
+  let pdfjsReady = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (!pdfjsReady) pdfjsReady = new Promise((res, rej) => {
+      const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+      sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"; res(window.pdfjsLib); };
+      sc.onerror = () => { pdfjsReady = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc);
+    });
+    return pdfjsReady;
+  }
+  async function pdfText(buf) {
+    const lib = await loadPdfJs();
+    const pdf = await lib.getDocument({ data: buf }).promise;
+    let out = "";
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const c = await (await pdf.getPage(i)).getTextContent();
+      out += c.items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n";
+    }
+    return out;
+  }
+  async function importDiag(file) {
+    toast("Lecture du diagnostic…");
+    let r;
+    try { r = parseDiag(await pdfText(await file.arrayBuffer())); }
+    catch (e) { return toast("Lecture impossible : vérifiez qu'il s'agit bien du PDF du diagnostic FEMAS (et la connexion internet)."); }
+    const ks = Object.keys(r.fields);
+    if (!ks.length) return toast("Aucune rubrique reconnue dans ce PDF : utilisez l'onglet « Avec Claude ».");
+    if (r.cles.commune && filled(st.m.commune) && !st.m.commune.toLowerCase().includes(r.cles.commune.toLowerCase().split(" ")[0]) && !confirm("Ce diagnostic concerne " + r.cles.commune + ", alors que le dossier ouvert est « " + (st.m.msp || st.m.commune) + " ». L'importer quand même ?")) return;
+    const deja = ks.filter((k) => filled(st.f[k]));
+    const over = deja.length ? confirm(deja.length + " rubrique(s) sont déjà remplies.\n\nOK : les remplacer par le diagnostic.\nAnnuler : ne remplir que les rubriques vides.") : false;
+    let n = 0;
+    ks.forEach((k) => { if (over || !filled(st.f[k])) { st.f[k] = r.fields[k]; n++; } });
+    st.diag = Object.assign({}, r.cles, { fichier: file.name, date: new Date().toISOString() });
+    if (!filled(st.m.commune) && r.cles.commune) st.m.commune = r.cles.commune;
+    save(true); rerender(true); updateProgress(); renderNav();
+    toast("✓ Diagnostic importé : " + n + " rubrique(s) remplie(s). Relisez et ajustez.");
+  }
   function paneSaisie(s) {
     return `<div class="grid g2"><div class="card">${s.fields.map(fieldHTML).join("")}</div><div><div class="box bleu"><h4>À réaliser / vérifier</h4>${checklist(s.id, s.recup, "r")}</div>
-      <div class="box vert"><h4>Astuce</h4>Collez les extraits du diagnostic PDF dans l'onglet « Avec Claude » : il les résume dans les bonnes rubriques.</div></div></div>`;
+      ${s.id === "s0" ? `<div class="card" style="margin-top:16px;border:2px solid var(--c,var(--bleu))"><h4>📄 Importer le diagnostic territorial</h4><p class="muted" style="font-size:13.5px;margin-top:0">Choisissez le PDF du diagnostic FEMAS : l'outil le lit et range chaque encadré dans les rubriques ci-contre (territoire, démographie, santé, offre de soins). Relisez ensuite et ajustez. Les chiffres clés s'affichent aussi dans les fiches de préparation des ateliers 1 et 2 envoyées à l'équipe.</p>
+      ${st.diag ? `<p style="font-size:13px;margin:0 0 8px"><span class="pill A">✓ Importé le ${new Date(st.diag.date).toLocaleDateString("fr-FR")}</span> ${esc(st.diag.fichier || "")}</p>` : ""}
+      <label class="btn sm vert" style="cursor:pointer">⬆ Choisir le PDF du diagnostic<input type="file" accept="application/pdf,.pdf" data-diag-import="1" style="display:none"></label></div>
+      <div class="box vert"><h4>Autre diagnostic ?</h4>Si le PDF ne suit pas la trame FEMAS, collez son texte dans l'onglet « Avec Claude » : il le résume dans les bonnes rubriques.</div>` : `<div class="box vert"><h4>Astuce</h4>Collez les extraits du diagnostic PDF dans l'onglet « Avec Claude » : il les résume dans les bonnes rubriques.</div>`}</div></div>`;
   }
 
   function paneSeance(s) {
@@ -886,6 +983,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     const q = u.searchParams; q.set("s", sid); q.set("d", st.id);
     if (st.m.msp) q.set("msp", st.m.msp); if (st.m.commune) q.set("c", st.m.commune);
     if (st.m.dates && st.m.dates[sid]) q.set("date", st.m.dates[sid]);
+    if ((sid === "s1" || sid === "s2") && st.diag && st.diag.top5) q.set("k", JSON.stringify({ c: st.diag.commune || "", h: st.diag.hab || "", t: st.diag.top5.slice(0, 5), r: (st.diag.retenir || "").slice(0, 600) }));
     if (sid === "s3") { const ax = ["s2_axe1", "s2_axe2", "s2_axe3"].map((k) => st.f[k]).filter(filled); if (ax.length) q.set("axes", ax.join("|")); }
     return u.toString();
   }
@@ -1035,6 +1133,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     else if (d.actDone) { const [sid, i] = d.actDone.split("."); relev(sid).actions[+i].fait = t.checked; }
     else if (d.conf) { st.conf[d.conf] = t.checked; save(); return rerender(true); }
     else if (t.id === "importFile") { const fs = [...t.files]; t.value = ""; if (fs.length === 1) return importFile(fs[0]); return importMany(fs).then(showSyncGuide); }
+    else if (d.diagImport) { const f = t.files[0]; t.value = ""; if (f) importDiag(f); return; }
     else if (d.eqImport) { if (t.files[0]) importEquipe(t.files[0], d.eqImport); t.value = ""; return; }
     else if (d.emargUpload) { emargUpload(d.emargUpload, t.files).then(() => { t.value = ""; }); return; }
     else if (d.m || d.date || d.r || d.act) { save(); if (d.m === "statut") rerender(true); return; }

@@ -22,6 +22,14 @@
   }
 
   const S = SEQ[sid], E = EQUIPE[sid];
+  let K = null; try { K = P.get("k") ? JSON.parse(P.get("k")) : null; } catch (e) { K = null; }
+  function diagHTML() {
+    if (!K || !Array.isArray(K.t) || !K.t.length) return "";
+    return `<div class="card"><h2>Les chiffres clés de votre diagnostic${K.c ? " — " + esc(K.c) : ""}</h2>
+      <p class="muted" style="margin-top:0;font-size:13.5px">Extraits du diagnostic territorial réalisé par la FEMAS${K.h ? " (" + esc(K.h) + " habitants)" : ""}. Comparez-les à ce que vous vivez au quotidien : est-ce que ça colle, est-ce que ça détonne ?</p>
+      <table><thead><tr><th>Top 5 des affections de longue durée (ALD)</th><th>Part de la population</th><th>Patients</th></tr></thead><tbody>${K.t.map((x) => `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td></tr>`).join("")}</tbody></table>
+      ${K.r ? `<div class="box jaune" style="margin-top:12px"><h3>À retenir</h3>${esc(K.r)}</div>` : ""}</div>`;
+  }
   const KEY = "tremplin_equipe_" + (P.get("d") || P.get("msp") || "msp") + "_" + sid;
   let data;
   try { data = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { data = null; }
@@ -54,6 +62,7 @@
       <div class="box bleu"><h3>Ce que nous ferons en séance</h3>${esc(S.objectif)}</div>
       <div class="box jaune"><h3>À préparer ou apporter</h3><ul>${(E.apporter || ["Vos réponses à cette fiche"]).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
     </div>
+    ${diagHTML()}
     ${typeof DOCS !== "undefined" && DOCS.some((d) => d.s.includes(sid)) ? `<div class="card"><h2>Documents utiles pour cette séance</h2><p class="muted" style="margin-top:0;font-size:13.5px">À télécharger et à parcourir avant la réunion.</p>${docsHTML(DOCS.filter((d) => d.s.includes(sid)))}</div>` : ""}
     <div class="card"><h2>Votre maison de santé</h2>
       <div class="cols"><div class="f"><label>Nom de la MSP</label><input type="text" data-d="msp" value="${esc(data.msp)}"></div>
