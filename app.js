@@ -286,7 +286,7 @@
       </div>
     </div>
     ${tools.length ? `<h3 style="margin-top:20px">Boîte à outils d'animation <span class="muted" style="font-size:14px;font-weight:400">— cliquez pour composer votre séance (★ = recommandé pour le parcours ${p ? esc(PROFILS[p].court) : "?"})</span></h3>
-    <div class="tools">${tools.map(([id, t]) => `<div class="tool ${chosen.includes(id) ? "sel" : ""}" data-tool="${s.id}:${id}">${p && t.reco.includes(p) ? `<span class="reco">★ ${esc(PROFILS[p].court)}</span>` : ""}<h5>${esc(t.nom)}</h5><div class="meta">⏱ ${esc(t.duree)} · profils ${t.reco.split("").join(" / ")}</div><p>${esc(t.desc)}</p>${chosen.includes(id) ? `<span class="tick">✓ retenu</span>` : ""}</div>`).join("")}</div>` : ""}`;
+    <div class="tools">${tools.map(([id, t]) => `<div class="tool ${chosen.includes(id) ? "sel" : ""}" data-tool="${s.id}:${id}">${p && t.reco.includes(p) ? `<span class="reco">★ ${esc(PROFILS[p].court)}</span>` : ""}<h5>${esc(t.nom)}</h5><div class="meta">⏱ ${esc(t.duree)} · profils ${t.reco.split("").join(" / ")}</div><p>${esc(t.desc)}</p>${chosen.includes(id) ? `<span class="tick">✓ retenu</span>` : ""}</div>`).join("")}</div>` : ""}${typeof DOCS !== "undefined" && DOCS.some((d) => d.s.includes(s.id)) ? `<div class="card" style="margin-top:20px"><h4>📎 Documents à télécharger pour cet atelier</h4><p class="muted" style="font-size:13px;margin-top:0">Les mêmes documents sont proposés à l'équipe dans sa fiche de préparation en ligne.</p>${docsHTML(DOCS.filter((d) => d.s.includes(s.id)))}</div>` : ""}`;
   }
 
   function paneSaisie(s) {
@@ -677,6 +677,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
         <h4 style="margin-top:14px">Confidentialité</h4><p class="muted" style="font-size:13.5px">Les données sont enregistrées dans ce navigateur et sauvegardées dans le dossier SharePoint de la MSP (accès réservé à l'équipe FEMAS). Ne saisissez aucune donnée identifiant un patient (verbatims anonymisés).</p>
       </div>
     </div>
+    ${typeof DOCS !== "undefined" ? `<h3 style="margin-top:22px">Documents à télécharger</h3><div class="card">${docsHTML(DOCS)}</div>` : ""}
     <h3 style="margin-top:22px">Catalogue des outils d'animation</h3><div class="grid g2">${bySeance}</div>`;
   }
 

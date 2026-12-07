@@ -422,3 +422,27 @@ const EQUIPE = {
     apporter: ["Le projet de santé relu et annoté", "La liste des professionnels qui signeront", "Les éventuels documents à joindre en annexe (protocoles, questionnaire usagers)"]
   }
 };
+
+/* Documents à télécharger (dossier SharePoint « 04 - Outils d'accompagnement », copiés dans le dossier outils/ du site).
+ s = séances où le document est proposé (outil des animateurs et fiches des équipes). */
+const DOCS = [
+  { f: "outils/la-maison-de-sante-pluriprofessionnelle.pdf", nom: "La maison de santé pluriprofessionnelle", desc: "Comprendre le modèle MSP : principes, missions, intérêt du travail en équipe.", s: ["s1"], taille: 296561 },
+  { f: "outils/vrai-faux-msp.pdf", nom: "Vrai / faux sur les MSP", desc: "Le quiz FEMAS HDF pour lever les idées reçues sur le modèle MSP et l'ACI.", s: ["s1"], taille: 4920 },
+  { f: "outils/glossaire.pdf", nom: "Glossaire", desc: "Les sigles et notions de l'exercice coordonné, sur une page.", s: ["s1", "s2", "s3", "s4", "s5"], taille: 166917 },
+  { f: "outils/convention-accompagnement-projet-de-sante.docx", nom: "Convention d'accompagnement", desc: "Convention entre la FEMAS HDF et l'équipe pour l'accompagnement à la rédaction du projet de santé (MSP en constitution).", s: ["s0", "s1"], taille: 218803 },
+  { f: "outils/cahier-des-charges-msp.pdf", nom: "Cahier des charges MSP", desc: "Le cahier des charges auquel le projet de santé doit répondre.", s: ["s1", "s5"], taille: 398385 },
+  { f: "outils/fiche-action-sante-publique-2025.docx", nom: "Fiche-action de santé publique (modèle 2025)", desc: "Le modèle de fiche-action à remplir pour chaque thématique.", s: ["s3"], taille: 534913 },
+  { f: "outils/exemple-fiche-action-msp-val-fleuri.pdf", nom: "Exemple de fiche-action (MSP du Val Fleuri)", desc: "Prévention de l'insuffisance cardiaque, repérage et accompagnement au sevrage tabagique.", s: ["s3"], taille: 643524 },
+  { f: "outils/comment-rediger-un-protocole-en-msp.pdf", nom: "Comment rédiger un protocole en MSP", desc: "Méthode pour écrire un protocole pluriprofessionnel en équipe.", s: ["s4"], taille: 6528921 },
+  { f: "outils/fiche-de-poste-coordinateur.docx", nom: "Fiche de poste du coordinateur", desc: "Modèle de fiche de poste pour la coordination de la MSP.", s: ["s4"], taille: 32558 },
+  { f: "outils/comprendre-la-sisa.pdf", nom: "Comprendre la SISA", desc: "La société interprofessionnelle de soins ambulatoires expliquée simplement.", s: ["s4"], taille: 1220667 },
+  { f: "outils/modele-statuts-sisa.pdf", nom: "Modèle de statuts de SISA", desc: "Base de travail pour les statuts de la future SISA (avec l'expert-comptable).", s: ["s4"], taille: 241680 },
+  { f: "outils/reglement-interieur-sisa-anonymise.docx", nom: "Exemple de règlement intérieur de SISA", desc: "Un règlement intérieur réel, anonymisé, à adapter.", s: ["s4"], taille: 59231 },
+  { f: "outils/aide-fir-ars-2025.png", nom: "Aide FIR de l'ARS (2025)", desc: "Les financements FIR de l'ARS mobilisables par la MSP.", s: ["s4", "s5"], taille: 219191 }
+];
+function docsHTML(list) {
+  const ext = (f) => f.split(".").pop().toUpperCase();
+  const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
+  const e = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return `<ul style="list-style:none;margin:0;padding:0">${list.map((d) => `<li style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #e6e9f2"><span style="flex:none;font-size:11px;font-weight:700;color:#fff;background:${ext(d.f) === "PDF" ? "#c62828" : ext(d.f) === "DOCX" ? "#2150b5" : "#3a9174"};border-radius:6px;padding:3px 6px;margin-top:2px">${ext(d.f)}</span><span style="flex:1"><a href="${e(d.f)}" download style="font-weight:600">${e(d.nom)}</a> <span style="color:#646a82;font-size:12.5px">· ${kb(d.taille)}</span><br><span style="color:#646a82;font-size:13px">${e(d.desc)}</span></span></li>`).join("")}</ul>`;
+}

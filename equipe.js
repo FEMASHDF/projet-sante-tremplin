@@ -17,7 +17,7 @@
     const qs = new URLSearchParams(P); qs.delete("s");
     app.innerHTML = `<div class="hero" style="--c:var(--violet)"><div class="k">Projet de santé${P.get("msp") ? " — " + esc(P.get("msp")) : ""}</div><h1>Fiches de préparation des séances</h1>
       <p>Avant chaque réunion d'accompagnement, prenez un moment en équipe pour remplir la fiche correspondante. Même partiellement : ce qui manque sera travaillé ensemble en séance.</p></div>
-      <div class="list">${Object.keys(EQUIPE).map((k) => { const s = SEQ[k]; qs.set("s", k); return `<a href="?${qs.toString()}"><span class="n" style="background:${s.couleur}">${s.num}</span><span><b>${esc(s.long)}</b><br><span class="muted" style="font-size:13.5px">${esc(s.objectif)}</span></span></a>`; }).join("")}</div>`;
+      <div class="list">${Object.keys(EQUIPE).map((k) => { const s = SEQ[k]; qs.set("s", k); return `<a href="?${qs.toString()}"><span class="n" style="background:${s.couleur}">${s.num}</span><span><b>${esc(s.long)}</b><br><span class="muted" style="font-size:13.5px">${esc(s.objectif)}</span></span></a>`; }).join("")}</div>${typeof DOCS !== "undefined" ? `<div class="card" style="margin-top:16px"><h2>Tous les documents</h2>${docsHTML(DOCS.filter((x) => x.s.some((k) => k !== "s0")))}</div>` : ""}`;
     return;
   }
 
@@ -54,6 +54,7 @@
       <div class="box bleu"><h3>Ce que nous ferons en séance</h3>${esc(S.objectif)}</div>
       <div class="box jaune"><h3>À préparer ou apporter</h3><ul>${(E.apporter || ["Vos réponses à cette fiche"]).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
     </div>
+    ${typeof DOCS !== "undefined" && DOCS.some((d) => d.s.includes(sid)) ? `<div class="card"><h2>Documents utiles pour cette séance</h2><p class="muted" style="margin-top:0;font-size:13.5px">À télécharger et à parcourir avant la réunion.</p>${docsHTML(DOCS.filter((d) => d.s.includes(sid)))}</div>` : ""}
     <div class="card"><h2>Votre maison de santé</h2>
       <div class="cols"><div class="f"><label>Nom de la MSP</label><input type="text" data-d="msp" value="${esc(data.msp)}"></div>
       <div class="f"><label>Commune</label><input type="text" data-d="commune" value="${esc(data.commune)}"></div>
