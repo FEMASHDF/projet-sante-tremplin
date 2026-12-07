@@ -449,6 +449,14 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
       const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
       data = JSON.parse(raw.slice(a, b + 1));
     } catch (e) { $("#importRes").innerHTML = `<span style="color:var(--err)">JSON illisible : vérifiez que vous avez copié toute la réponse de Claude.</span>`; return; }
+    // Fichier .json d'une fiche de préparation remplie par l'équipe (reçu via Jotform) : pas besoin de captation Upmeet
+    if (data && data.type === "tremplin-equipe") {
+      delete st.f["_claudeResp_" + sid]; save(true);
+      const n = applyEquipe(data, sid);
+      if (n === null) return;
+      location.hash = sid + "/" + (sid === "s0" ? "saisie" : "seance");
+      return;
+    }
     // À quel atelier appartient cette réponse ? (les rubriques sont préfixées s0_, s1_…)
     const votes = {};
     Object.keys(data).forEach((k) => { const m = /^(s\d)_/.exec(k); if (m && SEQ[m[1]]) votes[m[1]] = (votes[m[1]] || 0) + 1; });
@@ -903,8 +911,14 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     rd.onload = () => {
       let d; try { d = JSON.parse(rd.result); } catch (e) { return toast("Fichier illisible"); }
       if (d.type !== "tremplin-equipe") return toast("Ce fichier n'est pas une fiche de préparation d'équipe");
-      if (d.dossierId && d.dossierId !== st.id && !confirm("Ces réponses viennent de « " + (d.msp || "?") + " », un autre dossier que celui ouvert (« " + (st.m.msp || "MSP sans nom") + " »). Les importer quand même ?")) return;
-      if (expectedSid && d.seance && d.seance !== expectedSid && !confirm("Ce fichier concerne la " + (SEQ[d.seance] ? SEQ[d.seance].long : d.seance) + ". L'importer quand même ?")) return;
+      applyEquipe(d, expectedSid);
+    };
+    rd.readAsText(file);
+  }
+  /* Range les réponses d'une fiche équipe (fichier importé ou JSON collé). Renvoie le nombre d'éléments, ou null si annulé. */
+  function applyEquipe(d, expectedSid) {
+      if (d.dossierId && d.dossierId !== st.id && !confirm("Ces réponses viennent de « " + (d.msp || "?") + " », un autre dossier que celui ouvert (« " + (st.m.msp || "MSP sans nom") + " »). Les importer quand même ?")) return null;
+      if (expectedSid && d.seance && d.seance !== expectedSid && !confirm("Ces réponses concernent la " + (SEQ[d.seance] ? SEQ[d.seance].long : d.seance) + ". Les importer quand même ?")) return null;
       let n = 0;
       Object.entries(d.f || {}).forEach(([k, v]) => { if (filled(v) && !filled(st.f[k])) { st.f[k] = v; n++; } });
       (d.fiches || []).forEach((fi) => {
@@ -924,8 +938,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
       if (d.seance) { st.eq = st.eq || {}; st.eq[d.seance] = new Date().toISOString(); }
       save(true); rerender(true);
       toast(n + " réponse(s) de l'équipe importée(s)" + (d.expediteur ? " (" + d.expediteur + ")" : ""));
-    };
-    rd.readAsText(file);
+      return n;
   }
   /* ---------------- EXPORTS ---------------- */
   function downloadDoc(name, body) {
