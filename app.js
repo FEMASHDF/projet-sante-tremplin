@@ -695,9 +695,103 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
   function viewProjet() {
     const sc = confScore();
     return `<div class="stephead" style="--c:var(--bleu)"><div class="num">📄</div><div><h2>Projet de santé — ${esc(st.m.msp || "MSP")}</h2><p>Compilé automatiquement à partir de toutes les séances, dans la structure de la trame FEMAS. Les zones orange restent à compléter.</p></div><div class="prog"><b>${sc.pct} %</b><div class="bar"><i style="width:${sc.pct}%"></i></div><small>conformité ARS</small></div></div>
+    ${redacCard()}
     ${docsCard()}
     <div class="row noprint" style="margin-bottom:12px"><button class="btn" data-export-projet>⬇ Télécharger en Word</button><button class="btn ghost" onclick="window.print()">🖨 Imprimer / PDF</button><a class="btn ghost" href="#conformite">Vérifier la conformité →</a></div>
     <div class="card note-preview" style="max-height:none;margin-top:16px">${projetHTML(false)}</div>`;
+  }
+
+  /* --- Version ARS : reformuler et étoffer le projet de santé, chapitre par chapitre, avec Claude --- */
+  const REDAC = [
+    { id: "c1", t: "1. Préambule", d: "Contexte, genèse, objectifs, ambitions, gouvernance", k: ["s1_histoire", "s1_motivations", "s1_objectifs", "s1_ambitions", "s1_roles"] },
+    { id: "c2", t: "2. Diagnostic du territoire et besoins de santé", d: "Territoire, population, besoins, voix des usagers, offre de soins, partenaires", k: ["s0_perimetre", "s0_demo", "s2_territoire", "s0_sante", "s2_constats", "s2_besoins", "s1_usagers_mode", "s2_usagers", "s2_usagers_pistes", "s2_usagers_implication", "s0_offre", "s2_offre", "s2_partenaires"] },
+    { id: "c3", t: "3. Axes prioritaires et fiches-actions", d: "Axes, méthode de priorisation, justification, fiches-actions", k: ["s2_axe1", "s2_axe2", "s2_axe3", "s2_priorisation", "s2_justif", "s3_carto"], fiches: true },
+    { id: "c4", t: "4. Projet professionnel", d: "Coordination, juridique et ACI, concertation, protocoles, SI, qualité", k: ["s4_adresses", "s4_coordination", "s1_juridique", "s4_sisa", "s4_aci", "s4_sisa_ec", "s4_rcp", "s4_protocoles", "s4_si", "s4_partage", "s4_dpc", "s4_qualite"] },
+    { id: "c5", t: "5. Organisation de la prise en charge", d: "Accès aux soins, soins non programmés, accessibilité, santé publique, crises, suivi", k: ["s4_horaires", "s4_snp", "s4_accessibilite", "s4_santepub", "s4_crises", "s5_suivi"] }
+  ];
+  const FIELD_LABEL = {}; SEANCES.forEach((s) => s.fields.forEach((f) => { FIELD_LABEL[f.k] = f.label + (f.help ? " (" + f.help + ")" : ""); }));
+  function redacState() { st.redac = st.redac || {}; st.brut = st.brut || {}; return st.redac; }
+  function redacCard() {
+    const R = redacState(), done = REDAC.filter((c) => R[c.id]).length;
+    return `<div class="card noprint" id="redac" style="margin-bottom:16px;border:2px solid var(--rose,#e61a7c)">
+      <h3 style="margin-top:0">✍️ Vers la version ARS : reformuler et étoffer le projet</h3>
+      <p class="muted" style="margin-top:0;font-size:14px">Les réponses de l'équipe sont souvent courtes ou en style oral. Chapitre par chapitre, Claude les reformule en texte rédigé, les étoffe en s'appuyant sur le cahier des charges ARS et sur tout ce que l'équipe a dit, <b>sans inventer de faits ni de chiffres</b> : ce qui manque est signalé « À compléter », ce qu'il propose de lui-même est marqué « À valider par l'équipe ». Le texte rédigé remplace celui de la trame (modifiable ensuite) ; les réponses d'origine de l'équipe sont conservées et peuvent être restaurées à tout moment.</p>
+      <p style="font-size:13.5px;margin:0 0 10px"><span class="pill ${done === REDAC.length ? "A" : done ? "B" : "C"}">${done} / ${REDAC.length} chapitres rédigés</span></p>
+      ${REDAC.map((c) => redacRow(c)).join("")}
+    </div>`;
+  }
+  function redacRow(c) {
+    const R = redacState(), r = R[c.id];
+    const nRemplies = c.k.filter((k) => filled(st.f[k])).length + (c.fiches ? st.fiches.length : 0), nTot = c.k.length + (c.fiches ? Math.max(st.fiches.length, 1) : 0);
+    return `<details class="doc-row"><summary><b>${esc(c.t)}</b><span class="pill ${r ? "A" : "C"}">${r ? "✓ Rédigé le " + new Date(r.date).toLocaleDateString("fr-FR") + " · " + r.n + " rubrique(s)" : "Réponses brutes de l'équipe"}</span><small class="muted">${esc(c.d)} · ${nRemplies} rubrique(s) renseignée(s)</small></summary>
+      <div class="grid g2" style="margin-top:10px">
+        <div><h4>1 · Copiez la demande et envoyez-la à Claude</h4>
+          <div class="row" style="margin-bottom:8px"><button class="btn" data-redac-copy="${c.id}">📋 Copier le prompt</button><a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">Ouvrir Claude ↗</a></div>
+          <p class="muted" style="font-size:13px;margin:0">Le prompt contient tout le contenu du chapitre et le contexte de la MSP (diagnostic, axes, équipe).${nRemplies ? "" : " <b>Ce chapitre est encore vide : remplissez d'abord la trame.</b>"}</p>
+          ${r ? `<div class="row" style="margin-top:10px"><button class="btn sm ghost" data-redac-restore="${c.id}">↩ Revenir aux réponses de l'équipe</button></div>` : ""}</div>
+        <div><h4>2 · Collez la réponse JSON de Claude</h4>
+          <textarea rows="7" data-redac-resp="${c.id}" placeholder='{ … }'>${esc((st.redacResp || {})[c.id] || "")}</textarea>
+          <button class="btn vert" style="margin-top:8px" data-redac-integrer="${c.id}">⬇ Remplacer par la version rédigée</button><div class="muted" id="redacRes_${c.id}" style="margin-top:8px;font-size:13.5px"></div></div>
+      </div></details>`;
+  }
+  function redacPrompt(c) {
+    const actuel = {};
+    c.k.forEach((k) => { actuel[k] = st.f[k] || ""; });
+    if (c.fiches) actuel.fiches = st.fiches.map((fi) => Object.fromEntries(FICHE_CHAMPS.map(([k]) => [k, fi[k] || ""])));
+    const schema = Object.fromEntries(c.k.map((k) => [k, "texte rédigé — " + (FIELD_LABEL[k] || k)]));
+    if (c.fiches) schema.fiches = ["une entrée par fiche-action, DANS LE MÊME ORDRE, avec les clés : " + FICHE_CHAMPS.map(([k, l]) => k + " (" + l + ")").join(", ")];
+    const ctx = [];
+    if (st.m.commune) ctx.push("Commune : " + st.m.commune);
+    if (st.m.profil && PROFILS[st.m.profil]) ctx.push("Parcours d'accompagnement : " + PROFILS[st.m.profil].nom);
+    ["s1_objectifs", "s2_axe1", "s2_axe2", "s2_axe3", "s2_besoins"].forEach((k) => { if (!c.k.includes(k) && filled(st.f[k])) ctx.push((FIELD_LABEL[k] || k) + " : " + st.f[k]); });
+    if (st.pros.length) ctx.push("Équipe : " + st.pros.map((p) => [proNom(p), p.profession].filter(Boolean).join(", ")).join(" ; "));
+    if (!c.fiches && st.fiches.length) ctx.push("Fiches-actions : " + st.fiches.map((fi) => fi.intitule || fi.axe).filter(Boolean).join(" ; "));
+    return `Tu es rédacteur ou rédactrice de projets de santé de maisons de santé pluriprofessionnelles (MSP) pour la FEMAS Hauts-de-France. Tu aides la MSP « ${st.m.msp || "[nom de la MSP]"} » à transformer ses réponses de travail en un projet de santé abouti, prêt à être transmis à l'ARS Hauts-de-France.
+
+CHAPITRE À RÉDIGER : ${c.t} (${c.d})
+
+CONTEXTE DE LA MSP
+${ctx.length ? ctx.map((x) => "- " + x).join("\n") : "- (peu d'éléments de contexte)"}
+
+TA MISSION
+1. Reformule chaque rubrique en texte rédigé : phrases complètes, style professionnel, clair et structuré (paragraphes, listes si utile), à la première personne du pluriel (« l'équipe », « nous »).
+2. Étoffe le contenu pour s'approcher d'une version définitive : explicite ce que l'équipe sous-entend, relie les rubriques entre elles (diagnostic → besoins → axes → actions), fais apparaître ce qu'attend le cahier des charges des MSP et de l'ACI (coordination, pluriprofessionnalité, implication des usagers, accès aux soins, qualité).
+3. N'invente AUCUN fait, chiffre, nom, date ou engagement. Si une information attendue par l'ARS manque, écris « À compléter : » suivi de ce qu'il faut préciser. Si tu proposes une formulation ou une piste qui ne vient pas de l'équipe, encadre-la ainsi : [À valider par l'équipe : …].
+4. Conserve tous les éléments factuels fournis par l'équipe (chiffres, partenaires, noms d'outils, horaires…).
+5. Ne mentionne aucune donnée identifiant un patient.${c.fiches ? "\n6. Pour les fiches-actions : garde le même nombre de fiches et le même ordre ; rends les objectifs opérationnels SMART lorsque les éléments le permettent, sinon signale « À compléter »." : ""}
+
+FORMAT DE RÉPONSE OBLIGATOIRE
+Réponds UNIQUEMENT avec un objet JSON valide (sans texte autour), avec exactement ces clés (laisse "" une rubrique pour laquelle l'équipe n'a rien dit et que tu ne peux pas rédiger) :
+${JSON.stringify(schema, null, 2)}
+
+CONTENU ACTUEL DU CHAPITRE (réponses de l'équipe)
+${JSON.stringify(actuel, null, 2)}`;
+  }
+  function redacIntegrer(id) {
+    const c = REDAC.find((x) => x.id === id), R = redacState(), res = $("#redacRes_" + id);
+    const raw = (document.querySelector(`[data-redac-resp="${id}"]`) || {}).value || "";
+    let data;
+    try { const a = raw.indexOf("{"), b = raw.lastIndexOf("}"); data = JSON.parse(raw.slice(a, b + 1)); }
+    catch (e) { res.innerHTML = `<span style="color:var(--err)">JSON illisible : vérifiez que vous avez copié toute la réponse de Claude.</span>`; return; }
+    const val = (v) => Array.isArray(v) ? v.join("\n") : String(v);
+    if (!c.k.some((k) => filled(data[k])) && !(c.fiches && Array.isArray(data.fiches) && data.fiches.length)) { res.innerHTML = `<span style="color:var(--err)">Aucune rubrique de ce chapitre dans la réponse : vérifiez qu'il s'agit bien du prompt « ${esc(c.t)} ».</span>`; return; }
+    let n = 0;
+    c.k.forEach((k) => { if (filled(data[k])) { if (!(k in st.brut)) st.brut[k] = st.f[k] || ""; st.f[k] = val(data[k]); n++; } });
+    if (c.fiches && Array.isArray(data.fiches)) {
+      if (!st.brutFiches) st.brutFiches = JSON.parse(JSON.stringify(st.fiches));
+      data.fiches.forEach((fi, i) => { if (!fi || typeof fi !== "object") return; if (!st.fiches[i]) st.fiches[i] = {}; FICHE_CHAMPS.forEach(([k]) => { if (filled(fi[k])) { st.fiches[i][k] = val(fi[k]); } }); n++; });
+    }
+    R[id] = { date: new Date().toISOString(), n };
+    if (st.redacResp) delete st.redacResp[id];
+    save(true); updateProgress(); renderNav(); rerender(true);
+    toast("✓ Chapitre rédigé : " + n + " rubrique(s) remplacée(s). Relisez l'aperçu ci-dessous.");
+  }
+  function redacRestore(id) {
+    const c = REDAC.find((x) => x.id === id), R = redacState();
+    if (!confirm("Remettre les réponses d'origine de l'équipe pour « " + c.t + " » ? Le texte rédigé par Claude sera remplacé.")) return;
+    c.k.forEach((k) => { if (k in st.brut) { st.f[k] = st.brut[k]; delete st.brut[k]; } });
+    if (c.fiches && st.brutFiches) { st.fiches = st.brutFiches; delete st.brutFiches; }
+    delete R[id]; save(true); updateProgress(); rerender(true); toast("Réponses d'origine de l'équipe restaurées");
   }
 
   /* --- Documents de l'équipe (Word) : projet de santé, protocole, fiche action --- */
@@ -1276,6 +1370,7 @@ ${doc.texte}
     else if (d.pro) { const [i, k] = d.pro.split("."); st.pros[+i][k] = t.value; }
     else if (d.act) { const [sid, i, k] = d.act.split("."); relev(sid).actions[+i][k] = t.value; }
     else if (d.docResp != null) { if (st.docs[+d.docResp]) st.docs[+d.docResp].resp = t.value; }
+    else if (d.redacResp) { st.redacResp = st.redacResp || {}; st.redacResp[d.redacResp] = t.value; }
     else return;
     save(); updateProgress();
   });
@@ -1472,6 +1567,13 @@ ${doc.texte}
   }
   function switchTo(id) { store.current = id; st = store.dossiers[id]; save(true, true); rerender(); }
 
+  app.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-redac-copy],[data-redac-integrer],[data-redac-restore]"); if (!b) return;
+    const d = b.dataset;
+    if (d.redacCopy) { const c = REDAC.find((x) => x.id === d.redacCopy); navigator.clipboard.writeText(redacPrompt(c)).then(() => toast("Prompt copié — collez-le dans Claude"), () => toast("Copie impossible")); return; }
+    if (d.redacIntegrer) { redacIntegrer(d.redacIntegrer); return; }
+    if (d.redacRestore) { redacRestore(d.redacRestore); return; }
+  });
   /* Documents de l'équipe : choix du type, copie du prompt, intégration, glisser-déposer */
   app.addEventListener("click", (e) => {
     const b = e.target.closest("[data-doc-type],[data-doc-copy],[data-doc-integrer],[data-doc-del]"); if (!b) return;
