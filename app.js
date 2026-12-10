@@ -22,6 +22,7 @@
       f: {}, c: {}, o: {}, r: {},
       fiches: [],
       pros: [],
+      docs: [],
       conf: {}
     };
   }
@@ -385,6 +386,7 @@
   }
   function paneSaisie(s) {
     return `<div class="grid g2"><div class="card">${s.fields.map(fieldHTML).join("")}</div><div><div class="box bleu"><h4>À réaliser / vérifier</h4>${checklist(s.id, s.recup, "r")}</div>
+      ${s.id === "s3" || s.id === "s4" ? `<div class="box vert"><h4>📥 Un document déjà rédigé par l'équipe ?</h4>${s.id === "s3" ? "Une fiche action de santé publique" : "Un protocole pluriprofessionnel"} rédigé par l'équipe en Word peut être intégré directement : glissez-le dans l'onglet <a href="#projet/docs">Projet</a>, rubrique « Intégrer un document de l'équipe ».${(st.docs || []).length ? `<br><small>${st.docs.length} document(s) déjà déposé(s).</small>` : ""}</div>` : ""}
       ${s.id === "s0" ? `<div class="card" style="margin-top:16px;border:2px solid var(--c,var(--bleu))"><h4>📄 Importer le diagnostic territorial</h4><p class="muted" style="font-size:13.5px;margin-top:0">Choisissez le PDF du diagnostic FEMAS : l'outil le lit et range chaque encadré dans les rubriques ci-contre (territoire, démographie, santé, offre de soins). Relisez ensuite et ajustez. Les chiffres clés s'affichent aussi dans les fiches de préparation des ateliers 1 et 2 envoyées à l'équipe.</p>
       ${st.diag ? `<p style="font-size:13px;margin:0 0 8px"><span class="pill A">✓ Importé le ${new Date(st.diag.date).toLocaleDateString("fr-FR")}</span> ${esc(st.diag.fichier || "")}</p>` : ""}
       <label class="btn sm vert" style="cursor:pointer">⬆ Choisir le PDF du diagnostic<input type="file" accept="application/pdf,.pdf" data-diag-import="1" style="display:none"></label></div>
@@ -693,9 +695,159 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
   function viewProjet() {
     const sc = confScore();
     return `<div class="stephead" style="--c:var(--bleu)"><div class="num">📄</div><div><h2>Projet de santé — ${esc(st.m.msp || "MSP")}</h2><p>Compilé automatiquement à partir de toutes les séances, dans la structure de la trame FEMAS. Les zones orange restent à compléter.</p></div><div class="prog"><b>${sc.pct} %</b><div class="bar"><i style="width:${sc.pct}%"></i></div><small>conformité ARS</small></div></div>
+    ${docsCard()}
     <div class="row noprint" style="margin-bottom:12px"><button class="btn" data-export-projet>⬇ Télécharger en Word</button><button class="btn ghost" onclick="window.print()">🖨 Imprimer / PDF</button><a class="btn ghost" href="#conformite">Vérifier la conformité →</a></div>
     <div class="card note-preview" style="max-height:none;margin-top:16px">${projetHTML(false)}</div>`;
   }
+
+  /* --- Documents de l'équipe (Word) : projet de santé, protocole, fiche action --- */
+  const DOC_TYPES = {
+    projet: { nom: "Projet de santé (version de l'équipe)", court: "Projet de santé", ic: "📘", aide: "Une première version rédigée par l'équipe : chaque passage est rangé dans la bonne rubrique de la trame FEMAS." },
+    protocole: { nom: "Protocole pluriprofessionnel", court: "Protocole", ic: "🩺", aide: "Ajouté à la rubrique 4.4 « Protocoles pluriprofessionnels » du projet de santé (atelier 4)." },
+    fiche: { nom: "Fiche action de santé publique", court: "Fiche action", ic: "🎯", aide: "Ajoutée aux fiches-actions du projet de santé (atelier 3), avec ses objectifs et indicateurs." }
+  };
+  let docType = "projet";
+  function docsCard() {
+    const L = st.docs || [];
+    return `<div class="card noprint" id="docs" style="margin-bottom:16px;border:2px solid var(--bleu)">
+      <h3 style="margin-top:0">📥 Intégrer un document de l'équipe (Word)</h3>
+      <p class="muted" style="margin-top:0;font-size:14px">L'équipe a déjà rédigé un document ? Choisissez de quoi il s'agit, puis glissez le fichier Word ci-dessous. L'outil le lit, prépare la demande à Claude qui range son contenu dans la trame, puis vous l'intégrez en un clic. Les rubriques déjà remplies ne sont pas modifiées, sauf si vous le demandez.</p>
+      <div class="doc-types">${Object.entries(DOC_TYPES).map(([k, t]) => `<button type="button" class="doc-type${docType === k ? " on" : ""}" data-doc-type="${k}"><span>${t.ic}</span><b>${esc(t.nom)}</b><small>${esc(t.aide)}</small></button>`).join("")}</div>
+      <label class="dropzone" data-dropzone="1"><input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-doc-import="1" style="display:none">
+        <span style="font-size:30px">📄</span><b>Glissez ici le document Word de l'équipe</b><span class="muted">ou cliquez pour le choisir · format .docx · ${esc(DOC_TYPES[docType].nom.toLowerCase())}</span></label>
+      ${L.length ? `<h4 style="margin:18px 0 8px">Documents de l'équipe</h4>${L.map((doc, i) => docRow(doc, i)).join("")}` : ""}
+    </div>`;
+  }
+  function docRow(doc, i) {
+    const t = DOC_TYPES[doc.type] || DOC_TYPES.projet, ok = doc.statut === "integre";
+    return `<details class="doc-row" ${!ok && i === (st.docs.length - 1) ? "open" : ""}><summary><span>${t.ic}</span><b>${esc(doc.nom)}</b><span class="pill ${ok ? "A" : "C"}">${ok ? "✓ Intégré le " + new Date(doc.integre).toLocaleDateString("fr-FR") + (doc.n ? " · " + doc.n + " élément(s)" : "") : "À intégrer"}</span><small class="muted">${esc(t.court)} · déposé le ${new Date(doc.date).toLocaleDateString("fr-FR")}</small></summary>
+      <div class="grid g2" style="margin-top:10px">
+        <div><h4>1 · Copiez la demande et envoyez-la à Claude</h4>
+          <div class="row" style="margin-bottom:8px"><button class="btn" data-doc-copy="${i}">📋 Copier le prompt</button><a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">Ouvrir Claude ↗</a></div>
+          <p class="muted" style="font-size:13px;margin:0">Le texte du document (${Math.round((doc.texte || "").length / 1000)} 000 caractères environ) est déjà inclus dans le prompt.</p>
+          <div class="row" style="margin-top:10px"><button class="btn sm ghost" data-doc-del="${i}">🗑 Retirer ce document</button></div></div>
+        <div><h4>2 · Collez la réponse JSON de Claude</h4>
+          <textarea rows="7" data-doc-resp="${i}" placeholder='{ … }'>${esc(doc.resp || "")}</textarea>
+          <label class="row" style="margin:8px 0;font-size:14px"><input type="checkbox" data-doc-over="${i}"> Remplacer le contenu déjà saisi (sinon, seules les rubriques vides sont remplies)</label>
+          <button class="btn vert" data-doc-integrer="${i}">⬇ Intégrer dans l'outil</button><div class="muted" id="docRes${i}" style="margin-top:8px;font-size:13.5px"></div></div>
+      </div></details>`;
+  }
+  let mammothReady = null;
+  function loadMammoth() {
+    if (window.mammoth) return Promise.resolve(window.mammoth);
+    if (!mammothReady) mammothReady = new Promise((res, rej) => {
+      const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js";
+      sc.onload = () => res(window.mammoth); sc.onerror = () => { mammothReady = null; rej(new Error("mammoth")); }; document.head.appendChild(sc);
+    });
+    return mammothReady;
+  }
+  async function importDoc(file) {
+    if (!/\.docx$/i.test(file.name)) return toast("Format non reconnu : enregistrez le document au format Word .docx (Fichier > Enregistrer sous).");
+    toast("Lecture du document…");
+    let texte;
+    try { const m = await loadMammoth(); texte = (await m.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value.replace(/\n{3,}/g, "\n\n").trim(); }
+    catch (e) { return toast("Lecture impossible : vérifiez qu'il s'agit d'un fichier Word .docx (et la connexion internet)."); }
+    if (!texte) return toast("Le document semble vide.");
+    st.docs = st.docs || [];
+    st.docs.push({ id: "doc_" + Date.now().toString(36), type: docType, nom: file.name, date: new Date().toISOString(), texte, statut: "a_integrer" });
+    save(true); rerender(true);
+    toast("✓ Document lu : copiez maintenant le prompt pour Claude");
+    const el = document.querySelectorAll(".doc-row"); if (el.length) el[el.length - 1].scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function docPrompt(doc) {
+    const tete = `Tu es l'assistant de rédaction du projet de santé de la MSP « ${st.m.msp || "[nom de la MSP]"} »${st.m.commune ? " (" + st.m.commune + ")" : ""}, accompagnée par la FEMAS Hauts-de-France dans le cadre de la démarche Territoire Tremplin.
+
+L'équipe nous a transmis un document Word qu'elle a rédigé elle-même : ${DOC_TYPES[doc.type].nom.toLowerCase()} (fichier « ${doc.nom} »).`;
+    const regles = `RÈGLES
+- Reprends fidèlement le contenu du document, sans rien inventer, en français clair et professionnel (projet de santé déposé à l'ARS).
+- Si une information n'est pas dans le document, laisse la valeur vide ("").
+- Ne mentionne aucune donnée identifiant un patient.
+- Réponds UNIQUEMENT avec un objet JSON valide (sans texte autour).`;
+    let mission, schema;
+    if (doc.type === "projet") {
+      schema = {};
+      SEANCES.forEach((s) => s.fields.forEach((f) => { schema[f.k] = "texte — " + f.label + (f.help ? " (" + f.help + ")" : ""); }));
+      schema.fiches = [Object.fromEntries(FICHE_CHAMPS.map(([k, l]) => [k, l]))];
+      schema.pros = [Object.fromEntries(PRO_CHAMPS.map(([k, l]) => [k, l + " (vide si non cité)"]))];
+      mission = "TA MISSION\nRange chaque passage du document dans la rubrique correspondante de la trame FEMAS du projet de santé ci-dessous. Une fiche-action par action décrite dans le document ; un professionnel par personne citée avec sa profession.";
+    } else if (doc.type === "protocole") {
+      schema = { protocole: { titre: "intitulé du protocole", theme: "thème / problème de santé", objectifs: "objectifs du protocole", population: "patients concernés (critères d'inclusion)", professionnels: "professionnels impliqués et rôle de chacun", deroule: "qui fait quoi, quand (étapes du parcours)", outils: "outils, supports, système d'information", indicateurs: "indicateurs de suivi et d'évaluation", validation: "date ou modalités de validation, révision" } };
+      mission = "TA MISSION\nRésume ce protocole pluriprofessionnel dans les rubriques ci-dessous, pour l'intégrer à la partie 4.4 « Protocoles pluriprofessionnels » du projet de santé.";
+    } else {
+      schema = { fiches: [Object.fromEntries(FICHE_CHAMPS.map(([k, l]) => [k, l]))] };
+      mission = "TA MISSION\nTranscris cette ou ces fiches action de santé publique dans la trame de fiche-action FEMAS ci-dessous (une entrée par action). Les objectifs opérationnels doivent être SMART si le document le permet ; sinon, recopie ce qui est écrit.";
+    }
+    return `${tete}
+
+${mission}
+
+${regles}
+
+FORMAT DE RÉPONSE (clés exactes)
+${JSON.stringify(schema, null, 2)}
+
+TEXTE DU DOCUMENT DE L'ÉQUIPE
+"""
+${doc.texte}
+"""`;
+  }
+  function docIntegrer(i) {
+    const doc = st.docs[i], res = $("#docRes" + i);
+    const box = document.querySelector(`[data-doc-resp="${i}"]`), raw = box ? box.value : doc.resp || "";
+    const over = !!(document.querySelector(`[data-doc-over="${i}"]`) || {}).checked;
+    let data;
+    try { const a = raw.indexOf("{"), b = raw.lastIndexOf("}"); data = JSON.parse(raw.slice(a, b + 1)); }
+    catch (e) { res.innerHTML = `<span style="color:var(--err)">JSON illisible : vérifiez que vous avez copié toute la réponse de Claude.</span>`; return; }
+    const val = (v) => Array.isArray(v) ? v.join("\n") : String(v);
+    let n = 0;
+    const addFiches = (L) => (Array.isArray(L) ? L : []).forEach((fi) => {
+      if (!FICHE_CHAMPS.some(([k]) => filled(fi[k]))) return;
+      const ex = filled(fi.intitule) && st.fiches.find((x) => (x.intitule || "").toLowerCase().trim() === String(fi.intitule).toLowerCase().trim());
+      if (ex) FICHE_CHAMPS.forEach(([k]) => { if (filled(fi[k]) && (over || !filled(ex[k]))) ex[k] = val(fi[k]); });
+      else st.fiches.push(Object.fromEntries(FICHE_CHAMPS.map(([k]) => [k, filled(fi[k]) ? val(fi[k]) : ""])));
+      n++;
+    });
+    if (doc.type === "projet") {
+      SEANCES.forEach((s) => s.fields.forEach((f) => { const v = data[f.k]; if (filled(v) && (over || !filled(st.f[f.k]))) { st.f[f.k] = val(v); n++; } }));
+      addFiches(data.fiches);
+      (Array.isArray(data.pros) ? data.pros : []).forEach((p) => {
+        if (!filled(p.nom)) return;
+        const ex = st.pros.find((x) => proNom(x).toLowerCase().trim() === proNom(p).toLowerCase().trim());
+        if (ex) PRO_CHAMPS.forEach(([k]) => { if (filled(p[k]) && (over || !filled(ex[k]))) ex[k] = p[k]; });
+        else st.pros.push(Object.fromEntries(PRO_CHAMPS.map(([k]) => [k, p[k] || ""])));
+        n++;
+      });
+    } else if (doc.type === "protocole") {
+      const p = data.protocole || data;
+      if (!filled(p.titre) && !filled(p.objectifs) && !filled(p.deroule)) { res.innerHTML = `<span style="color:var(--err)">Aucun protocole reconnu dans cette réponse.</span>`; return; }
+      const lignes = [["Thème", p.theme], ["Objectifs", p.objectifs], ["Patients concernés", p.population], ["Professionnels impliqués", p.professionnels], ["Déroulé (qui fait quoi, quand)", p.deroule], ["Outils", p.outils], ["Indicateurs", p.indicateurs], ["Validation / révision", p.validation]].filter(([, v]) => filled(v)).map(([l, v]) => l + " : " + val(v));
+      const bloc = "Protocole « " + (filled(p.titre) ? val(p.titre) : doc.nom.replace(/\.docx$/i, "")) + " »\n" + lignes.join("\n");
+      const cur = st.f.s4_protocoles || "";
+      if (!cur.includes(bloc.split("\n")[0])) { st.f.s4_protocoles = (cur.trim() ? cur.trim() + "\n\n" : "") + bloc; n = lignes.length + 1; }
+      doc.protocole = p;
+    } else {
+      addFiches(data.fiches || (data.intitule ? [data] : []));
+    }
+    if (!n) { res.innerHTML = `<span style="color:var(--err)">Rien à intégrer : la réponse ne correspond pas au type de document, ou toutes les rubriques sont déjà remplies (cochez « Remplacer » si besoin).</span>`; return; }
+    doc.statut = "integre"; doc.integre = new Date().toISOString(); doc.n = n; delete doc.resp;
+    save(true); updateProgress(); renderNav(); rerender(true);
+    const lien = doc.type === "protocole" ? "#s4/saisie" : doc.type === "fiche" ? "#s3/saisie" : "#projet";
+    toast("✓ " + n + " élément(s) intégré(s) : relisez dans la trame");
+    const r2 = $("#docRes" + i); if (r2) r2.innerHTML = `<span style="color:var(--ok);font-weight:600">✓ ${n} élément(s) intégré(s).</span> <a href="${lien}">Relire dans la trame →</a>`;
+  }
+  (function stylesDocs() {
+    const css = `.doc-types{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:6px 0 12px}
+.doc-type{display:flex;flex-direction:column;gap:3px;text-align:left;background:#fff;border:2px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;font:inherit;color:var(--ink)}
+.doc-type span{font-size:22px}.doc-type small{color:var(--muted);font-size:12.5px;line-height:1.35}
+.doc-type.on{border-color:var(--bleu);background:#eef3ff;box-shadow:0 0 0 3px rgba(33,80,181,.12)}
+.dropzone{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;border:2.5px dashed var(--bleu);border-radius:16px;padding:22px 16px;background:#f6f8fe;cursor:pointer;transition:background .15s}
+.dropzone:hover,.dropzone.over{background:#e6edfb}
+.doc-row{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
+.doc-row summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;list-style:none}.doc-row summary::-webkit-details-marker{display:none}
+.doc-row h4{margin:0 0 8px;font-size:14px}
+@media print{.dropzone,.doc-types,.doc-row{display:none}}`;
+    const el = document.createElement("style"); el.textContent = css; document.head.appendChild(el);
+  })();
 
   /* --- Conformité ARS --- */
   const allF = (...ks) => ks.every((k) => filled(st.f[k]));
@@ -1094,6 +1246,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     $("#app").innerHTML = html;
     renderNav(); renderSaveBar();
     if (SEQ[view]) { tick(); refreshEmarg(view); }
+    if (view === "projet" && tab === "docs") setTimeout(() => { const el = $("#docs"); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 110); }, 60);
   }
   function rerender(keepScroll) { const y = window.scrollY; render(); if (keepScroll) window.scrollTo(0, y); }
   function updateProgress() {
@@ -1122,6 +1275,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     else if (d.fiche) { const [i, k] = d.fiche.split("."); st.fiches[+i][k] = t.value; const box = t.closest(".f"); if (box) box.classList.toggle("filled", filled(t.value)); }
     else if (d.pro) { const [i, k] = d.pro.split("."); st.pros[+i][k] = t.value; }
     else if (d.act) { const [sid, i, k] = d.act.split("."); relev(sid).actions[+i][k] = t.value; }
+    else if (d.docResp != null) { if (st.docs[+d.docResp]) st.docs[+d.docResp].resp = t.value; }
     else return;
     save(); updateProgress();
   });
@@ -1134,6 +1288,8 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
     else if (d.conf) { st.conf[d.conf] = t.checked; save(); return rerender(true); }
     else if (t.id === "importFile") { const fs = [...t.files]; t.value = ""; if (fs.length === 1) return importFile(fs[0]); return importMany(fs).then(showSyncGuide); }
     else if (d.diagImport) { const f = t.files[0]; t.value = ""; if (f) importDiag(f); return; }
+    else if (d.docImport) { const f = t.files[0]; t.value = ""; if (f) importDoc(f); return; }
+    else if (d.docOver != null) { return; }
     else if (d.eqImport) { if (t.files[0]) importEquipe(t.files[0], d.eqImport); t.value = ""; return; }
     else if (d.emargUpload) { emargUpload(d.emargUpload, t.files).then(() => { t.value = ""; }); return; }
     else if (d.m || d.date || d.r || d.act) { save(); if (d.m === "statut") rerender(true); return; }
@@ -1246,7 +1402,7 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
         if (!ds) throw new Error();
         const conflicts = Object.values(ds).filter((d) => d.id && store.dossiers[d.id] && (store.dossiers[d.id].updated || "") > (d.updated || ""));
         if (conflicts.length && !confirm("Attention : la version de ce navigateur est plus récente que le fichier importé pour :\n\n" + conflicts.map((d) => "• " + (d.m.msp || "MSP sans nom") + " — ici : " + fmtStamp(store.dossiers[d.id].updated) + " / fichier : " + fmtStamp(d.updated)).join("\n") + "\n\nImporter quand même et remplacer la version de ce navigateur ?")) return toast("Import annulé");
-        let last; Object.values(ds).forEach((d) => { if (!d.id) d.id = "msp_" + Math.random().toString(36).slice(2); ["f", "c", "o", "r", "conf"].forEach((k) => d[k] = d[k] || {}); d.fiches = d.fiches || []; d.pros = d.pros || []; d.m.q = d.m.q || {}; d.m.dates = d.m.dates || {}; if (d.updated) d.exported = d.updated; store.dossiers[d.id] = d; last = d.id; });
+        let last; Object.values(ds).forEach((d) => { if (!d.id) d.id = "msp_" + Math.random().toString(36).slice(2); ["f", "c", "o", "r", "conf"].forEach((k) => d[k] = d[k] || {}); d.fiches = d.fiches || []; d.pros = d.pros || []; d.docs = d.docs || []; d.m.q = d.m.q || {}; d.m.dates = d.m.dates || {}; if (d.updated) d.exported = d.updated; store.dossiers[d.id] = d; last = d.id; });
         switchTo(last); toast(Object.keys(ds).length + " dossier(s) importé(s)");
       } catch (e) { toast("Fichier non reconnu"); }
     };
@@ -1316,6 +1472,18 @@ ${st.f["_transcript_" + s.id] || "[colle ici la transcription Upmeet ou tes note
   }
   function switchTo(id) { store.current = id; st = store.dossiers[id]; save(true, true); rerender(); }
 
+  /* Documents de l'équipe : choix du type, copie du prompt, intégration, glisser-déposer */
+  app.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-doc-type],[data-doc-copy],[data-doc-integrer],[data-doc-del]"); if (!b) return;
+    const d = b.dataset;
+    if (d.docType) { docType = d.docType; return rerender(true); }
+    if (d.docCopy != null) { const doc = st.docs[+d.docCopy]; navigator.clipboard.writeText(docPrompt(doc)).then(() => toast("Prompt copié — collez-le dans Claude"), () => toast("Copie impossible")); return; }
+    if (d.docIntegrer != null) { docIntegrer(+d.docIntegrer); return; }
+    if (d.docDel != null) { if (confirm("Retirer ce document de l'outil ? Ce qui a déjà été intégré dans la trame est conservé.")) { st.docs.splice(+d.docDel, 1); save(true); rerender(true); } return; }
+  });
+  app.addEventListener("dragover", (e) => { const z = e.target.closest("[data-dropzone]"); if (!z) return; e.preventDefault(); z.classList.add("over"); });
+  app.addEventListener("dragleave", (e) => { const z = e.target.closest("[data-dropzone]"); if (z) z.classList.remove("over"); });
+  app.addEventListener("drop", (e) => { const z = e.target.closest("[data-dropzone]"); if (!z) return; e.preventDefault(); z.classList.remove("over"); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) importDoc(f); });
   $("#dossierSel").addEventListener("change", (e) => switchTo(e.target.value));
   $("#syncSp").addEventListener("click", () => showSyncGuide());
   $("#newDossier").addEventListener("click", () => {
